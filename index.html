@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>隨機選股轉盤</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #0a0a1a;
+  --surface: #12122a;
+  --border: #2a2a4a;
+  --text: #e0e0f0;
+  --text-dim: #8888aa;
+  --accent: #00e5ff;
+  --accent2: #ff4081;
+  --accent3: #76ff03;
+  --gold: #ffd740;
+}
+
+body {
+  font-family: 'Noto Sans TC', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+.container {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 24px 16px 60px;
+}
+
+h1 {
+  text-align: center;
+  font-size: clamp(1.6rem, 5vw, 2.4rem);
+  font-weight: 900;
+  margin-bottom: 8px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.subtitle {
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  margin-bottom: 28px;
+}
+
+/* --- Filters --- */
+.filters {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.filter-row:last-child { margin-bottom: 0; }
+
+.filter-label {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  min-width: 60px;
+  flex-shrink: 0;
+}
+
+.market-btn {
+  padding: 8px 20px;
+  border: 2px solid var(--border);
+  border-radius: 24px;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .2s;
+  user-select: none;
+}
+.market-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(0,229,255,.1);
+  box-shadow: 0 0 12px rgba(0,229,255,.15);
+}
+.market-btn:hover { border-color: var(--accent); }
+
+.price-input {
+  width: 100px;
+  padding: 8px 12px;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.9rem;
+  text-align: center;
+  outline: none;
+  transition: border-color .2s;
+}
+.price-input:focus { border-color: var(--accent); }
+.price-sep { color: var(--text-dim); }
+
+.stock-count {
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  margin-top: 10px;
+}
+.stock-count strong {
+  color: var(--accent);
+  font-size: 1.1rem;
+}
+
+/* --- Stock List --- */
+.stock-list-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  margin-bottom: 28px;
+  overflow: hidden;
+}
+
+.stock-list-toggle {
+  width: 100%;
+  padding: 14px 20px;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: color .2s;
+}
+.stock-list-toggle:hover { color: var(--accent); }
+.stock-list-toggle .arrow {
+  transition: transform .3s;
+  font-size: 0.75rem;
+}
+.stock-list-panel.open .stock-list-toggle .arrow {
+  transform: rotate(180deg);
+}
+
+.stock-list-wrap {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height .35s ease;
+}
+.stock-list-panel.open .stock-list-wrap {
+  max-height: 400px;
+}
+
+.stock-list-inner {
+  max-height: 400px;
+  overflow-y: auto;
+  padding: 0 16px 12px;
+}
+.stock-list-inner::-webkit-scrollbar { width: 6px; }
+.stock-list-inner::-webkit-scrollbar-track { background: transparent; }
+.stock-list-inner::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+.stock-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.stock-table thead { position: sticky; top: 0; z-index: 1; }
+.stock-table th {
+  background: var(--surface);
+  padding: 8px 6px;
+  text-align: left;
+  color: var(--text-dim);
+  font-weight: 700;
+  border-bottom: 1px solid var(--border);
+}
+.stock-table td {
+  padding: 6px;
+  border-bottom: 1px solid rgba(42,42,74,.4);
+  color: var(--text);
+}
+.stock-table tr:hover td {
+  background: rgba(0,229,255,.04);
+}
+.stock-table .col-code { width: 80px; font-weight: 700; }
+.stock-table .col-price { width: 80px; text-align: right; color: var(--gold); }
+.stock-table .col-market { width: 50px; text-align: center; }
+.stock-table .market-tag {
+  font-size: 0.7rem;
+  padding: 2px 6px;
+  border-radius: 8px;
+  font-weight: 700;
+}
+.stock-table .market-tag.listed { background: rgba(0,229,255,.15); color: var(--accent); }
+.stock-table .market-tag.otc { background: rgba(255,64,129,.15); color: var(--accent2); }
+.stock-table .market-tag.etf { background: rgba(118,255,3,.15); color: var(--accent3); }
+
+/* --- Live Ticker --- */
+.live-ticker {
+  text-align: center;
+  margin-bottom: 16px;
+  min-height: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.ticker-idle {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.ticker-display {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.ticker-display.active {
+  display: flex;
+}
+
+.ticker-code {
+  font-size: 1.8rem;
+  font-weight: 900;
+  letter-spacing: 2px;
+  transition: color .05s;
+}
+.ticker-name {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.ticker-price {
+  font-size: 0.85rem;
+  color: var(--gold);
+}
+
+@keyframes tickerPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .6; }
+}
+.ticker-display.spinning .ticker-code {
+  animation: tickerPulse .15s infinite;
+  color: var(--accent);
+}
+.ticker-display.final .ticker-code {
+  animation: none;
+  color: var(--gold);
+}
+
+/* --- Wheel Area --- */
+.wheel-area {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 32px;
+}
+
+.wheel-wrapper {
+  position: relative;
+  width: min(420px, 90vw);
+  height: min(420px, 90vw);
+}
+
+canvas#wheel {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pointer {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0; height: 0;
+  border-left: 16px solid transparent;
+  border-right: 16px solid transparent;
+  border-top: 30px solid var(--gold);
+  filter: drop-shadow(0 0 8px rgba(255,215,64,.6));
+  z-index: 10;
+}
+
+.spin-btn {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 90px; height: 90px;
+  border-radius: 50%;
+  border: 3px solid var(--gold);
+  background: radial-gradient(circle at 35% 35%, #2a1a3a, #0a0a1a);
+  color: var(--gold);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 900;
+  cursor: pointer;
+  z-index: 10;
+  transition: all .2s;
+  box-shadow: 0 0 20px rgba(255,215,64,.2);
+  letter-spacing: 2px;
+}
+.spin-btn:hover:not(:disabled) {
+  box-shadow: 0 0 30px rgba(255,215,64,.5);
+  transform: translate(-50%, -50%) scale(1.05);
+}
+.spin-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.no-stock-msg {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 1rem;
+  z-index: 5;
+}
+
+/* --- Result Modal --- */
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.7);
+  backdrop-filter: blur(6px);
+  z-index: 100;
+  justify-content: center;
+  align-items: center;
+}
+.modal-overlay.show {
+  display: flex;
+  animation: fadeIn .3s;
+}
+
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes popIn { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+.result-card {
+  background: var(--surface);
+  border: 2px solid var(--gold);
+  border-radius: 20px;
+  padding: 36px 40px;
+  text-align: center;
+  animation: popIn .4s cubic-bezier(.17,.67,.35,1.2);
+  box-shadow: 0 0 40px rgba(255,215,64,.15);
+  max-width: 360px;
+  width: 90vw;
+}
+.result-card .label {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+.result-card .code {
+  font-size: 2.2rem;
+  font-weight: 900;
+  color: var(--gold);
+  letter-spacing: 2px;
+}
+.result-card .name {
+  font-size: 1.4rem;
+  font-weight: 700;
+  margin: 4px 0 16px;
+}
+.result-card .meta {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+.result-card .meta-item {
+  text-align: center;
+}
+.result-card .meta-item .val {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+.result-card .meta-item .lbl {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
+.close-btn {
+  padding: 10px 32px;
+  border: 2px solid var(--border);
+  border-radius: 24px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all .2s;
+}
+.close-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* --- Info Section --- */
+.info-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 24px;
+  font-size: 0.82rem;
+  line-height: 1.8;
+  color: var(--text-dim);
+}
+.info-section h2 {
+  font-size: 1rem;
+  color: var(--text);
+  margin-bottom: 12px;
+}
+.info-section strong { color: var(--text); }
+.info-section ul {
+  list-style: none;
+  padding: 0;
+}
+.info-section li {
+  padding-left: 16px;
+  position: relative;
+  margin-bottom: 4px;
+}
+.info-section li::before {
+  content: '\2022';
+  position: absolute;
+  left: 0;
+  color: var(--accent);
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>隨機選股轉盤</h1>
+  <p class="subtitle" id="dateLabel">資料日期載入中...</p>
+
+  <!-- Filters -->
+  <div class="filters">
+    <div class="filter-row">
+      <span class="filter-label">市場</span>
+      <button class="market-btn active" data-market="listed">上市</button>
+      <button class="market-btn active" data-market="otc">上櫃</button>
+      <button class="market-btn active" data-market="etf">ETF</button>
+    </div>
+    <div class="filter-row">
+      <span class="filter-label">收盤價</span>
+      <input type="number" class="price-input" id="priceMin" placeholder="最低" min="0" step="1">
+      <span class="price-sep">—</span>
+      <input type="number" class="price-input" id="priceMax" placeholder="最高" min="0" step="1">
+      <span class="filter-label" style="min-width:auto">元</span>
+    </div>
+    <div class="stock-count">符合條件：<strong id="matchCount">0</strong> 檔股票</div>
+  </div>
+
+  <!-- Stock List -->
+  <div class="stock-list-panel" id="stockListPanel">
+    <button class="stock-list-toggle" id="stockListToggle">
+      <span>查看完整股票列表</span>
+      <span class="arrow">&#9660;</span>
+    </button>
+    <div class="stock-list-wrap">
+      <div class="stock-list-inner">
+        <table class="stock-table">
+          <thead>
+            <tr>
+              <th class="col-code">代號</th>
+              <th>名稱</th>
+              <th class="col-price">收盤價</th>
+              <th class="col-market">市場</th>
+            </tr>
+          </thead>
+          <tbody id="stockListBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Wheel -->
+  <div class="wheel-area">
+    <!-- Live Ticker -->
+    <div class="live-ticker">
+      <div class="ticker-idle" id="tickerIdle">按下 START 開始抽獎</div>
+      <div class="ticker-display" id="tickerDisplay">
+        <div class="ticker-code" id="tickerCode"></div>
+        <div class="ticker-name" id="tickerName"></div>
+        <div class="ticker-price" id="tickerPrice"></div>
+      </div>
+    </div>
+
+    <div class="wheel-wrapper">
+      <div class="pointer"></div>
+      <canvas id="wheel" width="840" height="840"></canvas>
+      <button class="spin-btn" id="spinBtn">START</button>
+      <div class="no-stock-msg" id="noStockMsg" style="display:none;">
+        沒有符合條件的股票<br>請調整篩選條件
+      </div>
+    </div>
+  </div>
+
+  <!-- Info -->
+  <div class="info-section">
+    <h2>資料來源與分類說明</h2>
+    <ul>
+      <li><strong>上市股票</strong>：收盤價來自<strong>台灣證券交易所</strong>每日收盤行情 API（MI_INDEX），僅包含被證交所 ISIN 公開資訊歸類為「股票」的證券。</li>
+      <li><strong>上櫃股票</strong>：收盤價來自<strong>櫃檯買賣中心</strong>每日收盤行情 API（stk_wn1430），僅包含被 ISIN 公開資訊歸類為「股票」的證券。</li>
+      <li><strong>ETF</strong>：來自上述兩個交易所的收盤行情，僅包含被 ISIN 公開資訊歸類為「ETF」的證券（含上市 ETF 與上櫃 ETF）。</li>
+      <li><strong>分類依據</strong>：證交所 ISIN 公開資訊（<code>isin.twse.com.tw</code>，上市 strMode=2、上櫃 strMode=4），以該頁面的大分類標題（「股票」或「ETF」）作為判斷。不屬於這兩類的證券（如權證、債券、TDR 等）皆已排除。</li>
+      <li><strong>收盤價</strong>：為該交易日的收盤價格。若當日無成交（顯示「--」），該檔將不會出現在轉盤中。非交易日請以最近一個交易日的資料為準。</li>
+      <li><strong>抽選方式</strong>：從所有符合篩選條件的股票中，以均等機率隨機抽取一檔。轉盤上的文字閃爍為視覺效果，最終結果由程式隨機數產生器決定，每檔股票被選中的機率相同。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- Result Modal -->
+<div class="modal-overlay" id="modal">
+  <div class="result-card">
+    <div class="label">恭喜抽中</div>
+    <div class="code" id="resultCode"></div>
+    <div class="name" id="resultName"></div>
+    <div class="meta">
+      <div class="meta-item">
+        <div class="val" id="resultPrice"></div>
+        <div class="lbl">收盤價</div>
+      </div>
+      <div class="meta-item">
+        <div class="val" id="resultMarket"></div>
+        <div class="lbl">市場</div>
+      </div>
+    </div>
+    <button class="close-btn" id="closeModal">關閉</button>
+  </div>
+</div>
+
+<script>
+// ========== DATA ==========
+let STOCK_DATA = null;
+const SEGMENTS = 14;
+const COLORS = [
+  '#e91e63','#9c27b0','#673ab7','#3f51b5','#2196f3','#00bcd4',
+  '#009688','#4caf50','#8bc34a','#cddc39','#ffc107','#ff9800',
+  '#ff5722','#795548'
+];
+
+fetch('stock_data.json')
+  .then(r => r.json())
+  .then(data => {
+    STOCK_DATA = data;
+    document.getElementById('dateLabel').textContent = `資料日期：${data.date}`;
+    applyFilters();
+    drawWheel();
+  })
+  .catch(() => {
+    document.getElementById('dateLabel').textContent = '無法載入資料，請確認 stock_data.json 存在';
+  });
+
+// ========== STATE ==========
+let filteredStocks = [];
+let displaySlots = [];
+let spinning = false;
+let spinAngle = 0;
+let winnerStock = null;
+let currentTickerStock = null;
+
+// ========== DOM REFS ==========
+const marketBtns = document.querySelectorAll('.market-btn');
+const priceMinEl = document.getElementById('priceMin');
+const priceMaxEl = document.getElementById('priceMax');
+const matchCountEl = document.getElementById('matchCount');
+const noStockMsg = document.getElementById('noStockMsg');
+const spinBtn = document.getElementById('spinBtn');
+const stockListPanel = document.getElementById('stockListPanel');
+const stockListToggle = document.getElementById('stockListToggle');
+const stockListBody = document.getElementById('stockListBody');
+const tickerIdle = document.getElementById('tickerIdle');
+const tickerDisplay = document.getElementById('tickerDisplay');
+const tickerCode = document.getElementById('tickerCode');
+const tickerName = document.getElementById('tickerName');
+const tickerPrice = document.getElementById('tickerPrice');
+
+// ========== STOCK LIST TOGGLE ==========
+stockListToggle.addEventListener('click', () => {
+  stockListPanel.classList.toggle('open');
+});
+
+// ========== FILTER LOGIC ==========
+marketBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    btn.classList.toggle('active');
+    applyFilters();
+    drawWheel();
+  });
+});
+
+priceMinEl.addEventListener('input', () => { applyFilters(); drawWheel(); });
+priceMaxEl.addEventListener('input', () => { applyFilters(); drawWheel(); });
+
+function applyFilters() {
+  if (!STOCK_DATA) return;
+  const activeMarkets = new Set();
+  marketBtns.forEach(b => { if (b.classList.contains('active')) activeMarkets.add(b.dataset.market); });
+  const pMin = parseFloat(priceMinEl.value) || 0;
+  const pMax = parseFloat(priceMaxEl.value) || Infinity;
+
+  let pool = [];
+  if (activeMarkets.has('listed')) {
+    pool = pool.concat(STOCK_DATA.listed.map(s => ({...s, market: '上市'})));
+  }
+  if (activeMarkets.has('otc')) {
+    pool = pool.concat(STOCK_DATA.otc.map(s => ({...s, market: '上櫃'})));
+  }
+  if (activeMarkets.has('etf')) {
+    pool = pool.concat(STOCK_DATA.etf.map(s => ({...s, market: s.market || 'ETF'})));
+  }
+
+  filteredStocks = pool.filter(s => s.price !== null && s.price >= pMin && s.price <= pMax);
+  matchCountEl.textContent = filteredStocks.length;
+
+  const hasStocks = filteredStocks.length > 0;
+  noStockMsg.style.display = hasStocks ? 'none' : 'block';
+  spinBtn.disabled = !hasStocks || spinning;
+
+  renderStockList();
+  refreshSlots();
+}
+
+function renderStockList() {
+  const fragment = document.createDocumentFragment();
+  for (const s of filteredStocks) {
+    const tr = document.createElement('tr');
+    const marketClass = s.market === '上市' ? 'listed' : s.market === '上櫃' ? 'otc' : 'etf';
+    tr.innerHTML =
+      `<td class="col-code">${s.code}</td>` +
+      `<td>${s.name}</td>` +
+      `<td class="col-price">${s.price !== null ? s.price.toFixed(2) : '—'}</td>` +
+      `<td class="col-market"><span class="market-tag ${marketClass}">${s.market}</span></td>`;
+    fragment.appendChild(tr);
+  }
+  stockListBody.innerHTML = '';
+  stockListBody.appendChild(fragment);
+}
+
+function refreshSlots() {
+  displaySlots = [];
+  for (let i = 0; i < SEGMENTS; i++) {
+    displaySlots.push(pickRandom(filteredStocks));
+  }
+}
+
+function pickRandom(arr) {
+  if (!arr || arr.length === 0) return null;
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+// ========== TICKER ==========
+function updateTicker(stock) {
+  if (!stock) return;
+  currentTickerStock = stock;
+  tickerCode.textContent = stock.code;
+  tickerName.textContent = stock.name;
+  tickerPrice.textContent = `$${stock.price !== null ? stock.price.toFixed(2) : '—'}　${stock.market}`;
+}
+
+function showTickerSpinning() {
+  tickerIdle.style.display = 'none';
+  tickerDisplay.classList.add('active', 'spinning');
+  tickerDisplay.classList.remove('final');
+}
+
+function showTickerFinal(stock) {
+  updateTicker(stock);
+  tickerDisplay.classList.remove('spinning');
+  tickerDisplay.classList.add('final');
+}
+
+function resetTicker() {
+  tickerIdle.style.display = '';
+  tickerDisplay.classList.remove('active', 'spinning', 'final');
+}
+
+// ========== CANVAS DRAWING ==========
+const canvas = document.getElementById('wheel');
+const ctx = canvas.getContext('2d');
+const W = canvas.width;
+const CX = W / 2, CY = W / 2, R = W / 2 - 20;
+
+function drawWheel() {
+  ctx.clearRect(0, 0, W, W);
+  if (filteredStocks.length === 0) {
+    drawEmptyWheel();
+    return;
+  }
+
+  const sliceAngle = (Math.PI * 2) / SEGMENTS;
+
+  ctx.save();
+  ctx.translate(CX, CY);
+  ctx.rotate(spinAngle);
+
+  for (let i = 0; i < SEGMENTS; i++) {
+    const start = sliceAngle * i - Math.PI / 2;
+    const end = start + sliceAngle;
+
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, R, start, end);
+    ctx.closePath();
+    ctx.fillStyle = COLORS[i % COLORS.length];
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(0,0,0,.3)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const stock = displaySlots[i];
+    if (stock) {
+      ctx.save();
+      ctx.rotate(start + sliceAngle / 2);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
+      ctx.shadowColor = 'rgba(0,0,0,.6)';
+      ctx.shadowBlur = 4;
+      ctx.fillText(`${stock.code} ${stock.name}`, R - 30, 6);
+      ctx.restore();
+    }
+  }
+
+  ctx.beginPath();
+  ctx.arc(0, 0, 52, 0, Math.PI * 2);
+  ctx.fillStyle = '#0a0a1a';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,215,64,.4)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(CX, CY, R + 6, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,215,64,.3)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+}
+
+function drawEmptyWheel() {
+  ctx.beginPath();
+  ctx.arc(CX, CY, R, 0, Math.PI * 2);
+  ctx.fillStyle = '#1a1a2e';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,215,64,.15)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+}
+
+// ========== SPIN ANIMATION ==========
+spinBtn.addEventListener('click', startSpin);
+
+function getTopSlotIndex() {
+  const sliceAngle = (Math.PI * 2) / SEGMENTS;
+  const pointerAngle = -Math.PI / 2;
+  const adjusted = ((pointerAngle - spinAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+  return Math.floor(adjusted / sliceAngle) % SEGMENTS;
+}
+
+function startSpin() {
+  if (spinning || filteredStocks.length === 0) return;
+  spinning = true;
+  spinBtn.disabled = true;
+
+  winnerStock = pickRandom(filteredStocks);
+
+  showTickerSpinning();
+  updateTicker(pickRandom(filteredStocks));
+
+  const totalDuration = 4000 + Math.random() * 2000;
+  const maxSpeed = 0.35 + Math.random() * 0.15;
+  const startTime = performance.now();
+
+  let lastFlicker = 0;
+  let lastTickerUpdate = 0;
+
+  function animate(now) {
+    const elapsed = now - startTime;
+    const progress = Math.min(elapsed / totalDuration, 1);
+
+    const eased = 1 - Math.pow(1 - progress, 3);
+    const speed = maxSpeed * (1 - eased);
+
+    spinAngle += speed;
+
+    // Flicker wheel slots
+    const flickerRate = 30 + 400 * eased;
+    if (now - lastFlicker > flickerRate) {
+      lastFlicker = now;
+      if (progress < 0.92) {
+        for (let i = 0; i < SEGMENTS; i++) {
+          displaySlots[i] = pickRandom(filteredStocks);
+        }
+      } else {
+        const count = Math.max(1, Math.floor(SEGMENTS * (1 - progress) * 10));
+        for (let j = 0; j < count; j++) {
+          const idx = Math.floor(Math.random() * SEGMENTS);
+          displaySlots[idx] = pickRandom(filteredStocks);
+        }
+      }
+    }
+
+    // Update live ticker — show the stock at the pointer position
+    const tickerRate = 40 + 350 * eased;
+    if (now - lastTickerUpdate > tickerRate) {
+      lastTickerUpdate = now;
+      const topIdx = getTopSlotIndex();
+      if (displaySlots[topIdx]) {
+        updateTicker(displaySlots[topIdx]);
+      }
+    }
+
+    // Lock winner onto the pointer segment near the end
+    if (progress > 0.95) {
+      const topIdx = getTopSlotIndex();
+      displaySlots[topIdx] = winnerStock;
+      updateTicker(winnerStock);
+    }
+
+    drawWheel();
+
+    if (progress < 1) {
+      requestAnimationFrame(animate);
+    } else {
+      finishSpin();
+    }
+  }
+
+  requestAnimationFrame(animate);
+}
+
+function finishSpin() {
+  const topIdx = getTopSlotIndex();
+  displaySlots[topIdx] = winnerStock;
+  drawWheel();
+
+  showTickerFinal(winnerStock);
+
+  spinning = false;
+  spinBtn.disabled = filteredStocks.length === 0;
+
+  setTimeout(() => showResult(winnerStock), 600);
+}
+
+// ========== RESULT MODAL ==========
+const modal = document.getElementById('modal');
+const closeModalBtn = document.getElementById('closeModal');
+
+function showResult(stock) {
+  document.getElementById('resultCode').textContent = stock.code;
+  document.getElementById('resultName').textContent = stock.name;
+  document.getElementById('resultPrice').textContent =
+    stock.price !== null ? `$${stock.price.toFixed(2)}` : '—';
+  document.getElementById('resultMarket').textContent = stock.market;
+  modal.classList.add('show');
+}
+
+closeModalBtn.addEventListener('click', () => { modal.classList.remove('show'); resetTicker(); });
+modal.addEventListener('click', e => { if (e.target === modal) { modal.classList.remove('show'); resetTicker(); } });
+</script>
+</body>
+</html>
